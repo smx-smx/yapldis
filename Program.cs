@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text;
+using YaplDis.Decompiler;
 using YaplDis.Yapl;
 
 namespace YaplDis;
@@ -16,27 +18,56 @@ internal static class Program
         }
 
         string command = "disasm";
-        int argOffset = 0;
-        if (args[0] is "disasm")
+        int idx = 0;
+        if (args[0] is "disasm" or "decompile")
         {
             command = args[0];
-            argOffset = 1;
+            idx = 1;
         }
 
-        if (args.Length <= argOffset)
+        bool tplHtmlMode = false;
+        var positional = new List<string>();
+
+        while (idx < args.Length)
+        {
+            string arg = args[idx++];
+            switch (arg)
+            {
+                case "-h":
+                case "--help":
+                    PrintUsage();
+                    return 0;
+
+                case "--tpl-html":
+                    tplHtmlMode = true;
+                    break;
+
+                default:
+                    if (arg.StartsWith('-'))
+                    {
+                        Console.Error.WriteLine($"Error: unknown option '{arg}'.");
+                        return 1;
+                    }
+                    positional.Add(arg);
+                    break;
+            }
+        }
+
+        if (positional.Count == 0)
         {
             PrintUsage();
             return 1;
         }
 
-        string inputPath = args[argOffset];
-        string? functionName = args.Length > argOffset + 1 ? args[argOffset + 1] : null;
+        string inputPath = positional[0];
+        string? functionName = positional.Count > 1 ? positional[1] : null;
 
         try
         {
             return command switch
             {
                 "disasm" => RunDisasm(inputPath, functionName),
+                "decompile" => RunDecompile(inputPath, functionName, tplHtmlMode),
                 _ => throw new ArgumentException($"Unknown command '{command}'."),
             };
         }
@@ -72,12 +103,41 @@ internal static class Program
         return 0;
     }
 
+    private static int RunDecompile(string inputPath, string? functionName, bool tplHtmlMode)
+    {
+        var emitOptions = new YaplEmitOptions(TplHtmlMode: tplHtmlMode);
+
+        if (Directory.Exists(inputPath))
+        {
+            if (functionName is not null)
+            {
+                throw new ArgumentException("Function filter cannot be used with directory input.");
+            }
+
+            return RunBatchDecompile(inputPath, emitOptions);
+        }
+
+        var file = YaplFile.Load(inputPath);
+        if (functionName is null)
+        {
+            var decompiled = YaplDecompiler.Decompile(file);
+            YaplEmitter.Emit(decompiled, Console.Out, emitOptions);
+        }
+        else
+        {
+            var fn = YaplDecompiler.DecompileFunction(file, functionName);
+            YaplEmitter.EmitFunction(fn, isTpl: false, Console.Out, emitOptions);
+        }
+
+        return 0;
+    }
+
     private static int RunBatchDisasm(string directoryPath)
     {
         var files = FindYaplBinaries(directoryPath);
         int ok = 0;
         int failed = 0;
-        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var sw = Stopwatch.StartNew();
 
         foreach (string path in files)
         {
@@ -98,6 +158,59 @@ internal static class Program
 
         sw.Stop();
         Console.Error.WriteLine($"Disassembled {ok}/{files.Count} files ({failed} failed) in {sw.Elapsed.TotalSeconds:F3}s");
+        return failed == 0 ? 0 : 1;
+    }
+
+    private static int RunBatchDecompile(string directoryPath, YaplEmitOptions emitOptions)
+    {
+        var files = FindYaplBinaries(directoryPath);
+        int ok = 0;
+        int failed = 0;
+        int totalFuncs = 0;
+        int funcsWithGoto = 0;
+        int totalGotos = 0;
+        int uncoveredFuncs = 0;
+        int totalUncovered = 0;
+        var sw = Stopwatch.StartNew();
+
+        foreach (string path in files)
+        {
+            string rel = Path.GetRelativePath(directoryPath, path);
+            try
+            {
+                var file = YaplFile.Load(path);
+                var decompiled = YaplDecompiler.Decompile(file);
+                using var sink = new StringWriter();
+                YaplEmitter.Emit(decompiled, sink, emitOptions);
+
+                foreach (var fn in decompiled.Functions)
+                {
+                    totalFuncs++;
+                    if (fn.UnstructuredJumpCount > 0)
+                    {
+                        funcsWithGoto++;
+                        totalGotos += fn.UnstructuredJumpCount;
+                    }
+                    if (fn.UncoveredReachableBlocks > 0)
+                    {
+                        uncoveredFuncs++;
+                        totalUncovered += fn.UncoveredReachableBlocks;
+                        Console.Error.WriteLine($"WARN {rel}::{fn.Name}: {fn.UncoveredReachableBlocks} uncovered reachable block(s)");
+                    }
+                }
+                ok++;
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                Console.Error.WriteLine($"FAIL {rel}: {ex.Message}");
+            }
+        }
+
+        sw.Stop();
+        Console.Error.WriteLine(
+            $"Decompiled {ok}/{files.Count} files ({totalFuncs} functions, {failed} failed; " +
+            $"{funcsWithGoto} with goto [{totalGotos} gotos], {uncoveredFuncs} with uncovered blocks [{totalUncovered}]) in {sw.Elapsed.TotalSeconds:F3}s");
         return failed == 0 ? 0 : 1;
     }
 
@@ -126,7 +239,11 @@ internal static class Program
     private static void PrintUsage()
     {
         Console.Error.WriteLine("Usage:");
-        Console.Error.WriteLine("  yapldis <file> [function]          Disassemble a YAPL/TPL file");
-        Console.Error.WriteLine("  yapldis disasm <file|dir> [func]   Disassemble a file or verify a directory");
+        Console.Error.WriteLine("  yapldis <file> [function]                          Disassemble a YAPL/TPL file");
+        Console.Error.WriteLine("  yapldis disasm <file|dir> [function]               Disassemble a file or verify a directory");
+        Console.Error.WriteLine("  yapldis decompile <file|dir> [function] [options]  Decompile a file or verify a directory");
+        Console.Error.WriteLine();
+        Console.Error.WriteLine("Decompile options:");
+        Console.Error.WriteLine("  --tpl-html        Emit TPL files as HTML interleaved with <?yapl ... ?> blocks");
     }
 }
