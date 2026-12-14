@@ -1,12 +1,38 @@
 ## yapldis
-ADB Broadband YAPL disassembler
+ADB Broadband YAPL disassembler and decompiler (C# / .NET 8).
+
+### Build & usage
+Requires the .NET 8 SDK (zero external NuGet dependencies):
+
+```bash
+dotnet build -c Release
+```
+
+```bash
+# Disassemble a YAPL module or TPL page (optionally a single function)
+dotnet run -- <file.yapl|page.html> [function]
+dotnet run -- disasm <file|dir> [function]
+
+# Decompile a YAPL module or TPL page to structured source
+dotnet run -- decompile <file.yapl|page.html> [function]
+
+# Reconstruct TPL pages as HTML interleaved with <?yapl ... ?> blocks
+dotnet run -- decompile <page.html> --tpl-html
+
+# Annotate str:get() calls with localized text from *.yapls files
+dotnet run -- decompile <file.yapl> --nls <www/nls/default>
+
+# Batch-verify all YAPL/TPL binaries under a directory
+dotnet run -- disasm <www_dir>
+dotnet run -- decompile <www_dir>
+```
 
 ### What are yapl files?
 YAPL files are files used by the `httpd` binary shipped with ADB modem/routers.
 
-They use a custom programming language (Yet Another Programming Language?) that compiles to binary
+They use a custom programming language (Yet Another Programming Language?) that compiles to binary.
 
-The binary format uses a proprietary VM, that has been reverse engineered in order to write this disassembler
+The binary format uses a proprietary VM, which has been reverse engineered in order to write this disassembler and decompiler.
 
 ### Binary format
 All multi-byte header integers and bytecode operands are big-endian unsigned integers.
