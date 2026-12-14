@@ -201,7 +201,7 @@ class YaplFile {
 				$i += $opndSize;
 			}
 
-			if($op > 48){
+			if($op > YaplOp::CALLD){
 				$opHex = dechex($op);
 				throw new InvalidDataException("Invalid op 0x{$opHex} ({$op})");
 			}
