@@ -163,6 +163,17 @@ class YaplFile {
 		}
 	}
 
+	private static function escapeString(string $s): string {
+		$out = str_replace(
+			["\\", "\"", "\r", "\n", "\t"],
+			["\\\\", "\\\"", "\\r", "\\n", "\\t"],
+			$s
+		);
+		return preg_replace_callback('/[\x00-\x1F\x7F]/', function($m){
+			return sprintf('\\x%02x', ord($m[0]));
+		}, $out);
+	}
+
 	private function dasmBuffer(string $buf, int $pc, $fhOut){
 		$bufSz = strlen($buf);
 		for($i=0; $i<$bufSz;){
@@ -203,7 +214,8 @@ class YaplFile {
 					break;
 				// LDCS(str_idx): load constant string
 				case YaplOp::LDCS: 
-					fwrite($fhOut, "LDCS [{$arg}] // \"{$this->stringPool[$arg]}\"");
+					$str = self::escapeString($this->stringPool[$arg]);
+					fwrite($fhOut, "LDCS [{$arg}] // \"{$str}\"");
 					break;
 				// LDI: dereference a variable on object, by popping it from the stack and 
 				// pushing the contained value
@@ -220,7 +232,8 @@ class YaplFile {
 					break;
 				// LDG(op:idx): load global variable by name (stringpool index)
 				case YaplOp::LDG:
-					fwrite($fhOut, "LDG [{$arg}] // \"{$this->stringPool[$arg]}\"");
+					$str = self::escapeString($this->stringPool[$arg]);
+					fwrite($fhOut, "LDG [{$arg}] // \"{$str}\"");
 					break;
 				// LDA(op:idx): load local variable on a new stack frame
 				case YaplOp::LDA:
@@ -269,7 +282,8 @@ class YaplFile {
 					break;
 				// ADG(op:idx): push address/reference of a global variable (variable from name)
 				case YaplOp::ADG:
-					fwrite($fhOut, "ADG [{$arg}] // \"{$this->stringPool[$arg]}\"");
+					$str = self::escapeString($this->stringPool[$arg]);
+					fwrite($fhOut, "ADG [{$arg}] // \"{$str}\"");
 					break;
 				// $FIXME: validate
 				// AME(st:arr, st:idx): push address/reference of an array member element
