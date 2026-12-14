@@ -455,7 +455,7 @@ class YaplFile {
 		if($idx + 1 < $this->hdr->num_functions){
 			$code_end = $this->functions[$idx+1]->code_offset;
 		} else {
-			$code_end = $this->fileSize;
+			$code_end = $this->fileSize - $this->code_offset;
 		}
 
 		$code_length = $code_end - $code_start;
