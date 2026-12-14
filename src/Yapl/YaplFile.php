@@ -406,30 +406,30 @@ class YaplFile {
 		}
 	}
 
-	private function disassembleYaplFile(){
+	private function disassembleYaplFile($fh = STDOUT){
 		for($i=0; $i<$this->hdr->num_functions; $i++){
 			$fn = $this->functions[$i]->name;
-			fwrite(STDOUT, "== disassembly for '{$fn}' ==\n");
-			$this->disassemble($fn);
+			fwrite($fh, "== disassembly for '{$fn}' ==\n");
+			$this->disassemble($fn, $fh);
 		}
 	}
 
-	private function disassembleTplFile(){
+	private function disassembleTplFile($fh = STDOUT){
 		// we're disassembling a TPL, so there's only 1 function
-		fwrite(STDOUT, "== TPL disassembly\n");
+		fwrite($fh, "== TPL disassembly\n");
 		fseek($this->fh, $this->code_offset);
 		// read all code until EOF
 		$code = stream_get_contents($this->fh);
-		$this->dasmBuffer($code, 0, STDOUT);
+		$this->dasmBuffer($code, 0, $fh);
 	}
 
-	public function disassembleAll(){
+	public function disassembleAll($fh = STDOUT){
 		switch($this->hdr->type){
 			case YaplFileType::TPL:
-				$this->disassembleTplFile();
+				$this->disassembleTplFile($fh);
 				break;
 			case YaplFileType::YAPL:
-				$this->disassembleYaplFile();
+				$this->disassembleYaplFile($fh);
 				break;
 			default:
 				throw new InvalidArgumentException("Invalid or unsupported file type {$this->hdr->type}");
