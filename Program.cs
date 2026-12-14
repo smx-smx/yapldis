@@ -26,6 +26,7 @@ internal static class Program
         }
 
         bool tplHtmlMode = false;
+        string? nlsDir = null;
         var positional = new List<string>();
 
         while (idx < args.Length)
@@ -40,6 +41,15 @@ internal static class Program
 
                 case "--tpl-html":
                     tplHtmlMode = true;
+                    break;
+
+                case "--nls":
+                    if (idx >= args.Length)
+                    {
+                        Console.Error.WriteLine("Error: --nls requires a directory path.");
+                        return 1;
+                    }
+                    nlsDir = args[idx++];
                     break;
 
                 default:
@@ -67,7 +77,7 @@ internal static class Program
             return command switch
             {
                 "disasm" => RunDisasm(inputPath, functionName),
-                "decompile" => RunDecompile(inputPath, functionName, tplHtmlMode),
+                "decompile" => RunDecompile(inputPath, functionName, tplHtmlMode, nlsDir),
                 _ => throw new ArgumentException($"Unknown command '{command}'."),
             };
         }
@@ -103,9 +113,12 @@ internal static class Program
         return 0;
     }
 
-    private static int RunDecompile(string inputPath, string? functionName, bool tplHtmlMode)
+    private static int RunDecompile(string inputPath, string? functionName, bool tplHtmlMode, string? nlsDir)
     {
-        var emitOptions = new YaplEmitOptions(TplHtmlMode: tplHtmlMode);
+        NlsStringResolver? nls = nlsDir is not null ? NlsStringResolver.LoadDirectory(nlsDir) : null;
+        var emitOptions = new YaplEmitOptions(
+            TplHtmlMode: tplHtmlMode,
+            ResolveLocalization: nls is not null ? nls.Resolve : null);
 
         if (Directory.Exists(inputPath))
         {
@@ -245,5 +258,6 @@ internal static class Program
         Console.Error.WriteLine();
         Console.Error.WriteLine("Decompile options:");
         Console.Error.WriteLine("  --tpl-html        Emit TPL files as HTML interleaved with <?yapl ... ?> blocks");
+        Console.Error.WriteLine("  --nls <dir>       Annotate str:get() calls using *.yapls files from <dir>");
     }
 }

@@ -3,7 +3,9 @@ using YaplDis.Yapl;
 
 namespace YaplDis.Decompiler;
 
-public sealed record YaplEmitOptions(bool TplHtmlMode = false);
+public sealed record YaplEmitOptions(
+    bool TplHtmlMode = false,
+    Func<string, string?>? ResolveLocalization = null);
 
 public static class YaplEmitter
 {
@@ -291,7 +293,26 @@ public static class YaplEmitter
     private static string FormatCall(CallExpr call, YaplEmitOptions options)
     {
         string args = string.Join(", ", call.Arguments.Select(a => FormatExpr(a, 0, options)));
-        return $"{call.Target}({args})";
+        string rendered = $"{call.Target}({args})";
+
+        if (options.ResolveLocalization is not null &&
+            call.Target == "str:get" &&
+            call.Arguments.Count >= 1 &&
+            call.Arguments[0] is StringLiteralExpr keyLit)
+        {
+            string? resolved = options.ResolveLocalization(keyLit.Value);
+            if (resolved is not null)
+            {
+                string escaped = YaplDisassembler.EscapeString(resolved);
+                if (escaped.Length > 60)
+                {
+                    escaped = escaped[..57] + "...";
+                }
+                rendered += $" /* \"{escaped}\" */";
+            }
+        }
+
+        return rendered;
     }
 
     private static string FormatBinary(BinaryExpr b, int prec, YaplEmitOptions options)
