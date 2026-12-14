@@ -50,7 +50,7 @@ List of builtin modules and functions:
 	- del
 	- pathsave
 	- dump
-	- dumpm
+	- dumpdm
 	- user
 	- canadd
 - hmac
@@ -190,3 +190,8 @@ List of builtin modules and functions:
 	- strp
 	- s2dhms
 	- strf
+- tpl
+	- source
+	- read
+	- cachesource
+	- cacheread
