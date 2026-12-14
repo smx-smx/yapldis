@@ -208,206 +208,204 @@ class YaplFile {
 
 			fwrite($fhOut, "{$cur_pc}: ");
 			switch($op){
-				// LDCI(imm): load constant integer
+				// LDCI(imm): push unsigned 32-bit constant integer
 				case YaplOp::LDCI: 
 					fwrite($fhOut, "LDCI #{$arg}");
 					break;
-				// LDCS(str_idx): load constant string
+				// LDCS(str_idx): push constant string from string pool
 				case YaplOp::LDCS: 
 					$str = self::escapeString($this->stringPool[$arg]);
 					fwrite($fhOut, "LDCS [{$arg}] // \"{$str}\"");
 					break;
-				// LDI: dereference a variable on object, by popping it from the stack and 
-				// pushing the contained value
+				// LDI(): dereference a variable reference (type 4) or node reference (type 5) on top of the stack,
+				// replacing it with its value
 				case YaplOp::LDI:
 					fwrite($fhOut, "LDI");
 					break;
-				// LDN(op:idx): load numeric value from variable, given the variable index.
+				// LDN(op:local_idx): dynamic lookup using locals[idx]:
+				// if locals[idx] parses as a base-10 integer n, loads argument n (same as LDA [n]);
+				// otherwise looks up and pushes the global variable named by locals[idx]
 				case YaplOp::LDN:
 					fwrite($fhOut, "LDN [{$arg}]");
 					break;
-				// LDL(op:idx): load local variable by index, overwriting the current one on the stack
+				// LDL(op:local_idx): push value of local variable locals[idx]
 				case YaplOp::LDL:
 					fwrite($fhOut, "LDL [{$arg}]");
 					break;
-				// LDG(op:idx): load global variable by name (stringpool index)
+				// LDG(op:str_idx): push value of global variable by name (also handles magic _FILE, _FRAME, _FUNCTION)
 				case YaplOp::LDG:
 					$str = self::escapeString($this->stringPool[$arg]);
 					fwrite($fhOut, "LDG [{$arg}] // \"{$str}\"");
 					break;
-				// LDA(op:idx): load local variable on a new stack frame
+				// LDA(op:arg_idx): push value of 0-based function argument arg_idx (past MBP), or "" if out of range
 				case YaplOp::LDA:
 					fwrite($fhOut, "LDA [{$arg}]");
 					break;
-				// STO(st:location, st:value): pops location, then value, from the stack.
-				// then stores the given value in the given location
+				// STO(st:value, st:location): pops location (top), then value (below),
+				// and stores value into location
 				case YaplOp::STO:
 					fwrite($fhOut, "STO");
 					break;
-				// STK(st:location, st:value): like STO, but pushes the value back on the stack
+				// STK(st:value, st:location): like STO, but pushes the stored value back on the stack
 				case YaplOp::STK:
 					fwrite($fhOut, "STK");
 					break;
-				// CNE(st:a, st:b): compare non equals
+				// CNE(st:a, st:b): compare not equal (numeric if both parse as int, else strcmp)
 				case YaplOp::CNE:
 					fwrite($fhOut, "CNE");
 					break;
-				// CLT(st:a, st:b): compare less than
+				// CLT(st:a, st:b): compare less than (numeric if both parse as int; otherwise substring check strstr(b, a) != NULL)
 				case YaplOp::CLT:
 					fwrite($fhOut, "CLT");
 					break;
-				// CLE(st:a, st:b): compare less than or equal
+				// CLE(st:a, st:b): compare less than or equal (numeric if both parse as int; otherwise substring check strstr(b, a) != NULL)
 				case YaplOp::CLE:
 					fwrite($fhOut, "CLE");
 					break;
-				// CGE(st:a, st:b): compare greater than or equal
+				// CGE(st:a, st:b): compare greater than or equal (numeric if both parse as int; otherwise substring check strstr(a, b) != NULL)
 				case YaplOp::CGE:
 					fwrite($fhOut, "CGE");
 					break;
-				// CGT(st:a, st:b): compare greater than
+				// CGT(st:a, st:b): compare greater than (numeric if both parse as int; otherwise substring check strstr(a, b) != NULL)
 				case YaplOp::CGT:
 					fwrite($fhOut, "CGT");
 					break;
-				// CEQ(st:a, st:b): compare equals
+				// CEQ(st:a, st:b): compare equal (numeric if both parse as int, else strcmp)
 				case YaplOp::CEQ:
 					fwrite($fhOut, "CEQ");
 					break;
-				// ADA(op:idx): push address/reference of another variable on the stack frame
+				// ADA(op:arg_idx): push address/reference of 0-based function argument arg_idx (or empty node if out of range)
 				case YaplOp::ADA:
 					fwrite($fhOut, "ADA [{$arg}]");
 					break;
-				// ADL(op:idx): push address/reference of a local variable
+				// ADL(op:local_idx): push address/reference of local variable locals[idx]
 				case YaplOp::ADL: 
 					fwrite($fhOut, "ADL [{$arg}]");
 					break;
-				// ADG(op:idx): push address/reference of a global variable (variable from name)
+				// ADG(op:str_idx): push address/reference of global variable by name (creating it as "" if missing)
 				case YaplOp::ADG:
 					$str = self::escapeString($this->stringPool[$arg]);
 					fwrite($fhOut, "ADG [{$arg}] // \"{$str}\"");
 					break;
-				// $FIXME: validate
-				// AME(st:arr, st:idx): push address/reference of an array member element
+				// AME(st:key, st:arr_ref): pops arr_ref (top), then string key (below);
+				// pushes node reference to map member arr[key] (or empty node if not found)
 				case YaplOp::AME:
 					fwrite($fhOut, "AME");
 					break;
-				// $FIXME: validate
-				// AMEW(st:arr, st:idx): push address/reference of an array member element, create if not found
+				// AMEW(st:key, st:arr_ref): like AME, promoting scalar var to node and creating member if not found
 				case YaplOp::AMEW:
 					fwrite($fhOut, "AMEW");
 					break;
-				// $FIXME: validate
-				// AAE(st:arr, st:el): Array Append Element
+				// AAE(st:idx, st:arr_ref): pops arr_ref (top), then integer index (below);
+				// pushes node reference to 0-based array element arr[idx] (returns scalar ref when idx == 0, else empty node if missing)
 				case YaplOp::AAE:
 					fwrite($fhOut, "AAE");
 					break;
-				// $FIXME: validate
-				// AAEW(st:arr, st:el): Array Append Element, create if not found
+				// AAEW(st:idx, st:arr_ref): like AAE, promoting scalar var to node and allocating missing elements up to idx
 				case YaplOp::AAEW:
 					fwrite($fhOut, "AAEW");
 					break;
-				// LDK: pop current object from the stack, and push its key value
+				// LDK(st:node_ref): pops node reference (type 5) and pushes its string key (or "" if none/non-node)
 				case YaplOp::LDK:
 					fwrite($fhOut, "LDK");
 					break;
-				// BZ(op:addr): Branch to addr if Zero
+				// BZ(op:addr): pop value and jump to absolute code offset addr if falsy (0, "", or "0")
 				case YaplOp::BZ:
 					fwrite($fhOut, "BZ #{$arg}");
 					break;
-				// J(op:addr): unconditional Jump to addr
+				// J(op:addr): unconditional jump to absolute code offset addr
 				case YaplOp::J:
 					fwrite($fhOut, "J #{$arg}");
 					break;
-				// BNE(op:addr): Branch on Not Equal to addr
+				// BNE(op:addr): pop two values and jump to absolute code offset addr if not equal
 				case YaplOp::BNE:
 					fwrite($fhOut, "BNE #{$arg}");
 					break;
-				// CALL(op:str_idx): Call module function indicated by the indexed string
+				// CALL(op:str_idx): call builtin ("mod:fn") or YAPL function ("mod.fn") named by stringPool[str_idx]
 				case YaplOp::CALL:
 					fwrite($fhOut, "CALL {$this->stringPool[$arg]}");
 					break;
-				// CALLD(st:str_idx): Call module function (function name from stack)
+				// CALLD(st:name): pop string value from stack and call the named builtin/YAPL function
 				case YaplOp::CALLD:
 					fwrite($fhOut, "CALLD");
 					break;
-				// RET(): pop stack frame and return to caller
+				// RET(st:val): pop return value, unwind stack frame back to MBP, and push return value onto caller stack
 				case YaplOp::RET:
 					fwrite($fhOut, "RET");
 					break;
-				// HALT(): stop VM
+				// HALT(): stop VM at top-level frame, or finish template sub-frame (pushing captured output for tpl:read/cacheread)
 				case YaplOp::HALT:
 					fwrite($fhOut, "HALT");
 					break;
-				// MOD(a: st, b: st): perform a%b and push result
+				// MOD(st:a, st:b): perform integer a % b and push result
 				case YaplOp::MOD:
 					fwrite($fhOut, "MOD");
 					break;
-				// ADD(a: st, b: st): perform a+b and push result
-				// this instruction is "overloaded". if either `a` or `b` is a string, string concatenation is performed
-				// otherwise, integer sum is performed
+				// ADD(st:a, st:b): integer a + b if both parse as int; otherwise string concatenation a . b
 				case YaplOp::ADD:
 					fwrite($fhOut, "ADD");
 					break;
-				// SUB(a: st, b: st): perform a-b and push result
+				// SUB(st:a, st:b): integer a - b if both parse as int; otherwise removes first occurrence of substring b from a
 				case YaplOp::SUB:
 					fwrite($fhOut, "SUB");
 					break;
-				// MUL(a: st, b: st): perform a*b and push result
+				// MUL(st:a, st:b): perform integer a * b and push result
 				case YaplOp::MUL:
 					fwrite($fhOut, "MUL");
 					break;
-				// DIV(a: st, b: st): perform a/b and push result
+				// DIV(st:a, st:b): perform integer a / b and push result (returns 0 on divide-by-zero)
 				case YaplOp::DIV:
 					fwrite($fhOut, "DIV");
 					break;
-				// MBP(): Make (push) new base pointer
+				// MBP(): push a base-pointer frame marker (type 1) onto the stack before pushing call arguments
 				case YaplOp::MBP:
 					fwrite($fhOut, "MBP");
 					break;
-				// INCL(var_idx): Increment Local, locals[idx]++
+				// INCL(op:local_idx): increment locals[idx] by 1 if numeric; otherwise append '1' to its string value
 				case YaplOp::INCL:
 					fwrite($fhOut, "INCL [{$arg}]");
 					break;
-				// POP(): pop variable from stack
+				// POP(): discard top value from stack
 				case YaplOp::POP:
 					fwrite($fhOut, "POP");
 					break;
-				// LAND(st:a, st:b): perform a&&b and push result
+				// LAND(st:a, st:b): logical AND (!isZero(a) && !isZero(b)), pushes 0 or 1
 				case YaplOp::LAND:
 					fwrite($fhOut, "LAND");
 					break;
-				// LOR(st:a, st:b): perform a||b and push result
+				// LOR(st:a, st:b): logical OR (!isZero(a) || !isZero(b)), pushes 0 or 1
 				case YaplOp::LOR:
 					fwrite($fhOut, "LOR");
 					break;
-				// LNOT(st:a): perform !a and push result
+				// LNOT(st:a): logical NOT (isZero(a)), pushes 0 or 1
 				case YaplOp::LNOT:
 					fwrite($fhOut, "LNOT");
 					break;
-				// BAND(st:a, st:b): perform a&b and push result
+				// BAND: unimplemented no-op in httpd VM (use math:and)
 				case YaplOp::BAND:
 					fwrite($fhOut, "BAND");
 					break;
-				// BOR(st:a, st:b): perform a|b and push result
+				// BOR: unimplemented no-op in httpd VM (use math:or)
 				case YaplOp::BOR:
 					fwrite($fhOut, "BOR");
 					break;
-				// BNOT(st:a): perform ~a and push result
+				// BNOT: unimplemented no-op in httpd VM (use math:not)
 				case YaplOp::BNOT:
 					fwrite($fhOut, "BNOT");
 					break;
-				// STR_GET(): builtin call to 'str:get'
+				// STR_GET(): fast-path builtin call to 'str:get'
 				case YaplOp::STRGET:
 					fwrite($fhOut, "STR_GET // CALL str:get");
 					break;
-				// STR_PRI(): builtin call to 'str:print'
+				// STR_PRI(): fast-path builtin call to 'str:print'
 				case YaplOp::STRPRI:
 					fwrite($fhOut, "STR_PRI // CALL str:print");
 					break;
-				// TPL_SRC(): builtin call to 'tpl:source'
+				// TPL_SRC(): fast-path call to 'tpl:source' (renders template to current output stream)
 				case YaplOp::TPLSRC:
 					fwrite($fhOut, "TPL_SRC // CALL tpl:source");
 					break;
-				// TPL_READ(): builtin call to 'tpl:read'
+				// TPL_READ(): fast-path call to 'tpl:read' (renders template into memory buffer and returns string)
 				case YaplOp::TPLREAD:
 					fwrite($fhOut, "TPL_READ // CALL tpl:read");
 					break;
